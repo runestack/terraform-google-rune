@@ -10,6 +10,8 @@ Breaking changes can land on any minor bump (`0.x.0`) until
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-23
+
 ### Security
 - New instances get v0.0.1-dev.153 by default, instead of v0.0.1-dev.46.
   Releases before v0.0.1-dev.153 let a service's secret or configmap mount
@@ -35,6 +37,16 @@ existing instance: it ignores user data changes, so with the default
 `rune_version` a plan after updating the module shows nothing new for
 it. To upgrade one, run the release's `upgrade-server.sh` on it, as
 the README's upgrade table describes.
+
+## [0.0.2] - 2026-07-03
+
+### Fixed
+- `enable_artifact_registry_access` now also renders a `*.pkg.dev` registry
+  entry with `auth.type = "gcp"` into the runefile, so runed pulls private
+  Artifact Registry images with the instance's service account. Before, it
+  only granted the IAM role and pulls went out anonymous. A `pkg.dev` entry
+  of your own in `docker_registries` replaces it.
+- `docker_registries` accepts `auth_type = "gcp"`.
 
 ## [0.0.1] - 2026-05-29
 
@@ -64,5 +76,7 @@ the README's upgrade table describes.
   DigitalOcean modules' shapes and validations.
 - Examples: `minimal`, `edge-with-tls`, `with-bootstrap`.
 
-[Unreleased]: https://github.com/runestack/terraform-google-rune/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/runestack/terraform-google-rune/compare/v0.0.3...HEAD
+[0.0.3]: https://github.com/runestack/terraform-google-rune/releases/tag/v0.0.3
+[0.0.2]: https://github.com/runestack/terraform-google-rune/releases/tag/v0.0.2
 [0.0.1]: https://github.com/runestack/terraform-google-rune/releases/tag/v0.0.1
