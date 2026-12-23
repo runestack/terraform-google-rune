@@ -39,7 +39,7 @@ provider "google" {
 
 module "rune" {
   source  = "runestack/rune/google"
-  version = "0.0.1"
+  version = "0.1.0"
 
   zone           = "europe-west2-a"
   ssh_public_key = file("~/.ssh/id_ed25519.pub")
