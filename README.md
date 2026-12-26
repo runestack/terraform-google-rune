@@ -79,6 +79,11 @@ bootstrap, or set `bootstrap = true` to do it automatically.
 
 ## After `terraform apply`
 
+For a new instance, set `ssh_user` to another name than `rune`, and use that name in the
+commands below. runed's service user is called `rune` too, and the installer creates it
+without a login shell if it doesn't exist yet. On an existing instance, keep the name you
+log in with.
+
 If you set `bootstrap = true`, you're done — paste the
 `rune_login_command` output. Otherwise (the module creates `var.ssh_user`,
 default `rune`, and runs privileged commands via `sudo`):
