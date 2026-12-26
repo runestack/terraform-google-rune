@@ -169,6 +169,22 @@ an image of your own, grow the partition and the filesystem yourself, as
 [Google's docs](https://docs.cloud.google.com/compute/docs/disks/resize-persistent-disk)
 describe.
 
+### Changes that need a stopped instance
+
+Google changes `machine_type`, `network`, `subnetwork`, `service_account_email`,
+`service_account_scopes` and `create_service_account` only while the instance is
+stopped. On a running one the plan looks fine, but the apply fails, and by then it may
+have moved the firewall rules to the new network, or removed the roles of the old service
+account. So stop the instance first:
+
+```bash
+gcloud compute instances stop <instance> --zone <zone>
+terraform apply
+gcloud compute instances start <instance> --zone <zone>
+```
+
+Without `allocate_static_ip` it comes back with another address.
+
 ### Upgrade paths
 
 | Scenario | Path |
