@@ -158,11 +158,10 @@ created with until you upgrade them.
 
 A changed `image`, `boot_disk_size` or `boot_disk_type` only affects new
 instances too. To enlarge the disk of an instance that exists, with the size in
-GB:
+GB. The disk has the instance's name:
 
 ```bash
-gcloud compute disks resize $(terraform output -raw instance_name) \
-  --zone $(terraform output -raw zone) --size <size>
+gcloud compute disks resize <instance> --zone <zone> --size <size>
 ```
 
 Ubuntu and Google's other public images use the new space without a restart. On
