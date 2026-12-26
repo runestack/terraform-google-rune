@@ -285,7 +285,7 @@ terraform untaint 'module.rune.null_resource.bootstrap[0]'
 | Google Cloud | This repo |
 | AWS | `runestack/rune/aws` |
 | DigitalOcean | `runestack/rune/digitalocean` |
-| Hetzner Cloud | `runestack/rune/hetzner` |
+| Hetzner Cloud | `runestack/rune/hetzner` *(planned)* |
 | Azure | `runestack/rune/azurerm` *(planned)* |
 
 ## Contributing
