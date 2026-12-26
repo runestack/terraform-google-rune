@@ -40,10 +40,12 @@ locals {
   network_tag = "${local.name}-fw"
 
   # Sorted KEY=VALUE lines for /etc/rune/runed.env. Sorting keeps the
-  # rendered user-data stable across applies.
+  # rendered user-data stable across applies when var iteration
+  # order differs. The values are quoted, with the four characters escaped
+  # that systemd reads specially inside double quotes.
   runed_env_file = join("\n", [
     for k in sort(keys(var.runed_environment)) :
-    "${k}=${var.runed_environment[k]}"
+    "${k}=\"${replace(var.runed_environment[k], "/([\"\\\\$`])/", "\\$1")}\""
   ])
 
   user_data = templatefile("${path.module}/templates/user_data.sh.tftpl", {
