@@ -175,7 +175,7 @@ Re-runs the SSH bootstrap and overwrites the local token file.
 | Google Cloud | This repo |
 | AWS | `runestack/rune/aws` |
 | DigitalOcean | `runestack/rune/digitalocean` |
-| Hetzner Cloud | `runestack/rune/hcloud` |
+| Hetzner Cloud | `runestack/rune/hetzner` |
 | Azure | `runestack/rune/azurerm` *(planned)* |
 
 ## Contributing
