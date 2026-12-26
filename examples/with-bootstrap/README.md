@@ -43,10 +43,8 @@ storageClass:
 The driver reads the project from the metadata server and authenticates
 via Application Default Credentials.
 
-## Re-bootstrap
+## Replace the admin token
 
-If you need to rotate the admin token, taint and re-apply:
-
-```bash
-terraform apply -replace=module.rune.null_resource.bootstrap[0]
-```
+Don't use `-replace` on the bootstrap step for this: an instance bootstraps only
+once, so the apply would fail. See
+[Replace the admin token](../../README.md#replace-the-admin-token).

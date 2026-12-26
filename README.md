@@ -14,9 +14,9 @@ bootstrap.
 
 - **Single-instance** provisioning with sensible defaults
   (Ubuntu 24.04, `e2-medium`, the `default` network).
-- **cloud-init** (via the `user-data` metadata key) runs the upstream
-  `install-server.sh`, pins to a specific `runed` version, and writes a
-  templated `runefile.toml`.
+- **cloud-init** (via the `user-data` metadata key) writes a templated `runefile.toml`, then runs
+  `install-server.sh` from the tag in `var.rune_version`, which
+  installs that release.
 - **Edge or worker** role via `var.node_role`. Edge nodes bind :80/:443,
   open them in the firewall, and run the ACME orchestrator for
   `tls.mode = auto` services.
@@ -39,7 +39,7 @@ provider "google" {
 
 module "rune" {
   source  = "runestack/rune/google"
-  version = "0.0.1"
+  version = "0.1.0"
 
   zone           = "europe-west2-a"
   ssh_public_key = file("~/.ssh/id_ed25519.pub")
@@ -50,8 +50,12 @@ module "rune" {
   allocate_static_ip = true
 }
 
-output "ip" {
+output "public_ip" {
   value = module.rune.public_ip
+}
+
+output "grpc_endpoint" {
+  value = module.rune.grpc_endpoint
 }
 ```
 
@@ -75,6 +79,11 @@ bootstrap, or set `bootstrap = true` to do it automatically.
 
 ## After `terraform apply`
 
+For a new instance, set `ssh_user` to another name than `rune`, and use that name in the
+commands below. runed's service user is called `rune` too, and the installer creates it
+without a login shell if it doesn't exist yet. On an existing instance, keep the name you
+log in with.
+
 If you set `bootstrap = true`, you're done — paste the
 `rune_login_command` output. Otherwise (the module creates `var.ssh_user`,
 default `rune`, and runs privileged commands via `sudo`):
@@ -89,6 +98,19 @@ rune login dev \
   --server $(terraform output -raw grpc_endpoint) \
   --token-file ./rune-admin.token
 ```
+
+## Dashboard
+
+Without TLS, which this module has no option for yet, runed serves the dashboard and
+the HTTP API on the instance's own `127.0.0.1` only. To open them from your
+machine, start an SSH tunnel:
+
+```bash
+ssh -N -L 7861:127.0.0.1:7861 rune@$(terraform output -raw public_ip)
+```
+
+Then go to the `http_endpoint` output, `http://127.0.0.1:7861`. With another
+`http_port`, use that instead of 7861.
 
 ## Networking
 
@@ -135,28 +157,125 @@ cloud-init runs **only on first boot**. Changing `var.rune_version` or
 any value rendered into `runefile.toml` after the instance exists will
 NOT take effect on the running instance. To prevent accidental data loss,
 the instance has
-`lifecycle { ignore_changes = [metadata["user-data"], boot image] }` in
+`lifecycle { ignore_changes = [metadata["user-data"], boot disk] }` in
 [`main.tf`](main.tf) — bumping `var.rune_version` (or a new upstream
 image) advances the desired state in code without triggering a
 destroy/recreate.
+
+So a new version of this module, or a new `rune_version`, changes nothing
+on instances that already exist: they keep running the release they were
+created with until you upgrade them.
+
+But the firewall rules follow a changed `grpc_port`, `http_port` or `node_role` at once, while
+`runed` keeps its runefile. So first make the same change in `/etc/rune/runefile.toml`
+on the instance, and run `sudo systemctl restart runed`.
+
+A changed `image`, `boot_disk_size` or `boot_disk_type` only affects new
+instances too. To enlarge the disk of an instance that exists, with the size in
+GB. The disk has the instance's name:
+
+```bash
+gcloud compute disks resize <instance> --zone <zone> --size <size>
+```
+
+Ubuntu and Google's other public images use the new space without a restart. On
+an image of your own, grow the partition and the filesystem yourself, as
+[Google's docs](https://docs.cloud.google.com/compute/docs/disks/resize-persistent-disk)
+describe.
+
+### Changes that need a stopped instance
+
+Google changes `machine_type`, `network`, `subnetwork`, `service_account_email`,
+`service_account_scopes` and `create_service_account` only while the instance is
+stopped. On a running one the plan looks fine, but the apply fails, and by then it may
+have moved the firewall rules to the new network, or removed the roles of the old service
+account. So stop the instance first:
+
+```bash
+gcloud compute instances stop <instance> --zone <zone>
+terraform apply
+gcloud compute instances start <instance> --zone <zone>
+```
+
+Without `allocate_static_ip` it comes back with another address.
 
 ### Upgrade paths
 
 | Scenario | Path |
 | --- | --- |
-| Routine version bump on an existing instance | Run [`scripts/upgrade-server.sh`](https://github.com/runestack/rune/blob/main/scripts/upgrade-server.sh) over SSH on the instance, then bump `var.rune_version` in code so new instances match. |
+| Routine version bump on an existing instance | On the instance, run the new release's `upgrade-server.sh`, e.g. `curl -fsSL https://raw.githubusercontent.com/runestack/rune/refs/tags/v0.0.1-dev.153/scripts/upgrade-server.sh \| sudo bash -s -- --version v0.0.1-dev.153`. It swaps the binaries, restarts `runed`, and rolls back automatically on failure. Then set `var.rune_version` to the same release, so new instances start there too. |
 | Force a fresh instance on a new version | `terraform apply -replace=module.rune.google_compute_instance.this` — **wipes** `/var/lib/rune` (KEK, BadgerDB store) and any host-local volumes. |
-| Re-render `runefile.toml` only | Out-of-band: edit `/etc/rune/runefile.toml` on the host and `systemctl reload runed`. |
+| Re-render `runefile.toml` only | Out-of-band: edit `/etc/rune/runefile.toml` on the host and `systemctl restart runed`. |
 
 See the [upgrade guide on docs.runestack.io](https://docs.runestack.io/operations/upgrades/).
 
-## Bootstrap: re-rotate
+## If the first boot fails
+
+The log is `/var/log/user-data.log` on the instance. cloud-init doesn't run its
+script again, so neither a restart nor another `terraform apply` repairs it. Fix
+the cause, then run the script yourself. It writes `/etc/rune/runefile.toml` anew, so
+correct a wrong runefile in the script:
 
 ```bash
-terraform apply -replace=module.rune.null_resource.bootstrap[0]
+sudo bash /var/lib/cloud/instance/scripts/part-001
 ```
 
-Re-runs the SSH bootstrap and overwrites the local token file.
+Or start over with a new instance, as long as there is nothing on this one yet:
+`terraform apply -replace=module.rune.google_compute_instance.this`.
+
+## Delete the instance
+
+`terraform destroy` deletes the instance with everything on its disk: `/var/lib/rune`
+(KEK, BadgerDB store) and all host-local volumes. Persistent Disks that Rune
+created aren't in Terraform's state. They stay, and cost money until you delete
+them. The admin token file on your machine stays too, and is of no more use.
+
+Changing `name` or `zone`, or `environment` while `name` is empty, deletes the
+same data, because Terraform then replaces the instance. Before you apply, look
+for `must be replaced` in the plan.
+
+## Replace the admin token
+
+Bootstrapping works once per instance: `rune admin bootstrap` refuses while an
+admin token exists. So `terraform apply -replace` of the bootstrap step fails
+on an instance that stays. Create a new token with the current one instead:
+
+```bash
+rune admin token create --name admin-2 --subject-id root \
+  --out-file ./new-admin.token
+```
+
+The instance lists and revokes tokens only for clients on the instance itself. So
+open an SSH tunnel:
+
+```bash
+ssh -N -L 17863:127.0.0.1:7863 rune@$(terraform output -raw public_ip)
+```
+
+With another `grpc_port`, use that instead of 7863. In another terminal, log in through
+the tunnel with the new token, and revoke the old one:
+
+```bash
+rune login dev-tunnel --server localhost:17863 \
+  --token-file ./new-admin.token
+rune admin token list --json   # the "id" of the old one, bootstrap-admin-...
+rune admin token revoke --id <id>
+```
+
+Then log in as before, but with `./new-admin.token`, and remove the tunnel's
+context with `rune context delete dev-tunnel`.
+
+## If the bootstrap step keeps failing
+
+When the step was interrupted, or ran on an instance that was already bootstrapped,
+every apply repeats it and fails with `cluster already bootstrapped`. Don't
+replace the instance for this. Look for the token at `bootstrap_token_path` on
+your machine. If it never got there, copy `/tmp/rune-admin.token` from the
+instance, and delete it there. Then tell Terraform that the step is done:
+
+```bash
+terraform untaint 'module.rune.null_resource.bootstrap[0]'
+```
 
 ## Compatibility
 
@@ -171,7 +290,7 @@ Re-runs the SSH bootstrap and overwrites the local token file.
 | Google Cloud | This repo |
 | AWS | `runestack/rune/aws` |
 | DigitalOcean | `runestack/rune/digitalocean` |
-| Hetzner Cloud | `runestack/rune/hcloud` |
+| Hetzner Cloud | `runestack/rune/hetzner` *(planned)* |
 | Azure | `runestack/rune/azurerm` *(planned)* |
 
 ## Contributing
@@ -227,12 +346,12 @@ MIT — see [LICENSE](./LICENSE).
 | <a name="input_bootstrap_namespace"></a> [bootstrap\_namespace](#input\_bootstrap\_namespace) | Default namespace baked into the emitted `rune login` command. | `string` | `"default"` | no |
 | <a name="input_bootstrap_ssh_private_key"></a> [bootstrap\_ssh\_private\_key](#input\_bootstrap\_ssh\_private\_key) | PEM-encoded SSH private key matching ssh\_public\_key. Sensitive. Required when bootstrap = true. | `string` | `""` | no |
 | <a name="input_bootstrap_ssh_user"></a> [bootstrap\_ssh\_user](#input\_bootstrap\_ssh\_user) | SSH user for the bootstrap step. Empty defaults to var.ssh\_user. | `string` | `""` | no |
-| <a name="input_bootstrap_token_path"></a> [bootstrap\_token\_path](#input\_bootstrap\_token\_path) | Local path where the bootstrap admin token is written. Relative paths resolve against the consuming Terraform working directory. | `string` | `"rune-admin.token"` | no |
+| <a name="input_bootstrap_token_path"></a> [bootstrap\_token\_path](#input\_bootstrap\_token\_path) | Local path where the bootstrap admin token is written. Relative paths resolve against the consuming Terraform working directory. Don't change it once the instance exists: that repeats the bootstrap, which the instance refuses. | `string` | `"rune-admin.token"` | no |
 | <a name="input_bootstrap_wait_timeout"></a> [bootstrap\_wait\_timeout](#input\_bootstrap\_wait\_timeout) | How long to wait for the runed gRPC port to come up before bootstrapping. Format: '<n>m' or '<n>s'. | `string` | `"10m"` | no |
 | <a name="input_cluster_cidr"></a> [cluster\_cidr](#input\_cluster\_cidr) | Cluster CIDR used by the rune networking layer for service IPs. | `string` | `"10.96.0.0/16"` | no |
 | <a name="input_create_firewall"></a> [create\_firewall](#input\_create\_firewall) | Create VPC firewall rules (scoped to the instance's network tag). Disable if you manage firewalls externally. | `bool` | `true` | no |
 | <a name="input_create_service_account"></a> [create\_service\_account](#input\_create\_service\_account) | Create a dedicated service account for the node and attach it. Ignored when service\_account\_email is set. | `bool` | `true` | no |
-| <a name="input_docker_registries"></a> [docker\_registries](#input\_docker\_registries) | Private Docker registries rendered into [[docker.registries]] in runefile.toml. Three shapes: (1) from\_secret reference to an externally-managed Rune Secret; (2) from\_secret + bootstrap = true + data = { ... }; (3) inline username/password/token (demo use only). For Artifact Registry, prefer the node service account with enable\_artifact\_registry\_access. | <pre>list(object({<br/>    name      = string<br/>    registry  = string<br/>    auth_type = optional(string, "basic")<br/>    username  = optional(string, "")<br/>    password  = optional(string, "")<br/>    token     = optional(string, "")<br/>    region    = optional(string, "")<br/><br/>    from_secret           = optional(string, "")<br/>    from_secret_namespace = optional(string, "")<br/>    bootstrap             = optional(bool, false)<br/>    manage                = optional(string, "")<br/>    immutable             = optional(bool, false)<br/>    data                  = optional(map(string), {})<br/>  }))</pre> | `[]` | no |
+| <a name="input_docker_registries"></a> [docker\_registries](#input\_docker\_registries) | Private Docker registries rendered into [[docker.registries]] in runefile.toml. Three shapes: (1) from\_secret reference to an externally-managed Rune Secret; (2) from\_secret + bootstrap = true + data = { ... }; (3) inline username/password/token (demo use only). For Artifact Registry, prefer the node service account with enable\_artifact\_registry\_access. In username, password, token and data, runed replaces $NAME and ${NAME} with environment variables: put a value that contains a $ into runed\_environment and refer to it by name. These values are in Terraform's state in plain text, and part of the instance's user data, which isn't secret: services on the instance can read it. Use credentials that can only read the registry, or create the Rune Secret yourself and refer to it with from\_secret. | <pre>list(object({<br/>    name      = string<br/>    registry  = string<br/>    auth_type = optional(string, "basic")<br/>    username  = optional(string, "")<br/>    password  = optional(string, "")<br/>    token     = optional(string, "")<br/>    region    = optional(string, "")<br/><br/>    from_secret           = optional(string, "")<br/>    from_secret_namespace = optional(string, "")<br/>    bootstrap             = optional(bool, false)<br/>    manage                = optional(string, "")<br/>    immutable             = optional(bool, false)<br/>    data                  = optional(map(string), {})<br/>  }))</pre> | `[]` | no |
 | <a name="input_enable_artifact_registry_access"></a> [enable\_artifact\_registry\_access](#input\_enable\_artifact\_registry\_access) | Grant the created service account roles/artifactregistry.reader (only when the module creates the service account) AND render a [[docker.registries]] entry with auth type 'gcp' for *.pkg.dev into runefile.toml, so runed authenticates private Artifact Registry pulls via the instance metadata service account. Requires rune >= the version shipping the gcp registry-auth provider (runestack/rune#144). | `bool` | `true` | no |
 | <a name="input_enable_pd_csi_access"></a> [enable\_pd\_csi\_access](#input\_enable\_pd\_csi\_access) | Grant the created service account roles/compute.storageAdmin so the gce-pd storage driver can create/attach/snapshot Persistent Disks via the instance's credentials. Only applies when the module creates the service account. | `bool` | `false` | no |
 | <a name="input_environment"></a> [environment](#input\_environment) | Environment label used in the instance name and labels (e.g. 'dev', 'prod'). | `string` | `"dev"` | no |
@@ -249,8 +368,8 @@ MIT — see [LICENSE](./LICENSE).
 | <a name="input_name"></a> [name](#input\_name) | Instance name. When empty, defaults to 'rune-<environment>'. Also used as the prefix for the firewall, network tag, service account, and the default bootstrap CLI context name. GCE instance names must be 1–63 chars, lowercase, and DNS-1123. | `string` | `""` | no |
 | <a name="input_network"></a> [network](#input\_network) | VPC network name or self-link to attach to. Defaults to the project's auto 'default' network. | `string` | `"default"` | no |
 | <a name="input_node_role"></a> [node\_role](#input\_node\_role) | Rune node role. 'edge' nodes bind :80/:443 and run the ACME orchestrator; 'worker' nodes only run services. | `string` | `"edge"` | no |
-| <a name="input_rune_version"></a> [rune\_version](#input\_rune\_version) | Rune release tag passed to install-server.sh on first boot (e.g. 'v0.0.1-dev.46'). The instance ignores user-data changes after creation (see lifecycle block in main.tf), so bumping this variable affects fresh instances only — for in-place upgrades on an existing instance, run scripts/upgrade-server.sh from the rune repo over SSH. | `string` | `"v0.0.1-dev.46"` | no |
-| <a name="input_runed_environment"></a> [runed\_environment](#input\_runed\_environment) | Environment variables exported to the runed process via /etc/rune/runed.env (referenced by the systemd unit's EnvironmentFile). Use for secrets consumed by runefile bootstrap blocks. Pass via TF\_VAR\_runed\_environment or a sensitive tfvars file; values are written to the instance's filesystem with mode 0600. | `map(string)` | `{}` | no |
+| <a name="input_rune_version"></a> [rune\_version](#input\_rune\_version) | Rune release to install on first boot, as a full tag, v0.0.1-dev.153 or newer. The installer comes from the same tag. The instance ignores user data changes after creation (see lifecycle block in main.tf), so changing this affects new instances only; to upgrade an existing instance, run that release's scripts/upgrade-server.sh on it. | `string` | `"v0.0.1-dev.153"` | no |
+| <a name="input_runed_environment"></a> [runed\_environment](#input\_runed\_environment) | Environment variables exported to the runed process via /etc/rune/runed.env (referenced by the systemd unit's EnvironmentFile). Use for secrets consumed by runefile bootstrap blocks. Pass via TF\_VAR\_runed\_environment or a sensitive tfvars file; values are written to the instance's filesystem with mode 0600. They are also in Terraform's state in plain text, and part of the instance's user data, which isn't secret: services on the instance can read it. Use credentials with as few rights as possible. | `map(string)` | `{}` | no |
 | <a name="input_service_account_email"></a> [service\_account\_email](#input\_service\_account\_email) | Email of an existing service account to attach. When set, the module does NOT create one (create\_service\_account is ignored). | `string` | `""` | no |
 | <a name="input_service_account_scopes"></a> [service\_account\_scopes](#input\_service\_account\_scopes) | OAuth scopes for the attached service account. The default 'cloud-platform' lets IAM roles fully govern access (recommended). Narrow only if you understand GCE's scope/role interaction. | `list(string)` | <pre>[<br/>  "cloud-platform"<br/>]</pre> | no |
 | <a name="input_ssh_allowed_cidrs"></a> [ssh\_allowed\_cidrs](#input\_ssh\_allowed\_cidrs) | CIDR ranges allowed to reach SSH (port 22). Tighten in production. | `list(string)` | <pre>[<br/>  "0.0.0.0/0"<br/>]</pre> | no |
@@ -264,7 +383,7 @@ MIT — see [LICENSE](./LICENSE).
 |------|-------------|
 | <a name="output_bootstrap_token_path"></a> [bootstrap\_token\_path](#output\_bootstrap\_token\_path) | Local path where the admin bootstrap token was written. Empty when bootstrap = false. |
 | <a name="output_grpc_endpoint"></a> [grpc\_endpoint](#output\_grpc\_endpoint) | Address to point the rune CLI `--server` flag at. |
-| <a name="output_http_endpoint"></a> [http\_endpoint](#output\_http\_endpoint) | rune HTTP API base URL. |
+| <a name="output_http_endpoint"></a> [http\_endpoint](#output\_http\_endpoint) | URL of the dashboard and the HTTP API. runed serves them on the instance's own 127.0.0.1 only: open an SSH tunnel first (see Dashboard in the README). |
 | <a name="output_instance_id"></a> [instance\_id](#output\_instance\_id) | GCE instance ID. |
 | <a name="output_instance_name"></a> [instance\_name](#output\_instance\_name) | Instance name (var.name when set, otherwise 'rune-<environment>'). |
 | <a name="output_network_tag"></a> [network\_tag](#output\_network\_tag) | Network tag applied to the instance and targeted by the firewall rules. |
