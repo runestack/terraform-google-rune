@@ -276,7 +276,7 @@ variable "docker_registries" {
     immutable             = optional(bool, false)
     data                  = optional(map(string), {})
   }))
-  description = "Private Docker registries rendered into [[docker.registries]] in runefile.toml. Three shapes: (1) from_secret reference to an externally-managed Rune Secret; (2) from_secret + bootstrap = true + data = { ... }; (3) inline username/password/token (demo use only). For Artifact Registry, prefer the node service account with enable_artifact_registry_access. In username, password, token and data, runed replaces $NAME and $${NAME} with environment variables: put a value that contains a $ into runed_environment and refer to it by name."
+  description = "Private Docker registries rendered into [[docker.registries]] in runefile.toml. Three shapes: (1) from_secret reference to an externally-managed Rune Secret; (2) from_secret + bootstrap = true + data = { ... }; (3) inline username/password/token (demo use only). For Artifact Registry, prefer the node service account with enable_artifact_registry_access. In username, password, token and data, runed replaces $NAME and $${NAME} with environment variables: put a value that contains a $ into runed_environment and refer to it by name. These values are part of the instance's user data, which isn't secret: services on the instance can read it. Use credentials that can only read the registry, or create the Rune Secret yourself and refer to it with from_secret."
   default     = []
   sensitive   = true
   validation {
@@ -318,13 +318,13 @@ variable "docker_registries" {
       for r in var.docker_registries :
       length(r.data) == 0 || r.bootstrap
     ])
-    error_message = "docker_registries[*].data is the bootstrap seed for fromSecret creation. Set bootstrap = true, or drop the data block and create the secret out-of-band with `rune cast secret`."
+    error_message = "docker_registries[*].data is the bootstrap seed for fromSecret creation. Set bootstrap = true, or drop the data block and create the secret with `rune create secret`."
   }
 }
 
 variable "runed_environment" {
   type        = map(string)
-  description = "Environment variables exported to the runed process via /etc/rune/runed.env (referenced by the systemd unit's EnvironmentFile). Use for secrets consumed by runefile bootstrap blocks. Pass via TF_VAR_runed_environment or a sensitive tfvars file; values are written to the instance's filesystem with mode 0600."
+  description = "Environment variables exported to the runed process via /etc/rune/runed.env (referenced by the systemd unit's EnvironmentFile). Use for secrets consumed by runefile bootstrap blocks. Pass via TF_VAR_runed_environment or a sensitive tfvars file; values are written to the instance's filesystem with mode 0600. They are also part of the instance's user data, which isn't secret: services on the instance can read it. Use credentials with as few rights as possible."
   default     = {}
   sensitive   = true
   validation {
