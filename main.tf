@@ -201,13 +201,16 @@ resource "google_compute_instance" "this" {
     # rune_version advances in code without a perpetual diff. The boot
     # image is ignored too: an image-family reference resolves to the
     # latest image, which would otherwise force a destroy/recreate that
-    # wipes /var/lib/rune (KEK, BadgerDB store).
+    # wipes /var/lib/rune (KEK, BadgerDB store). So would another size or
+    # type of the boot disk.
     #
     # To deliberately rebuild on a new version/image, use
     # `terraform apply -replace=...` or taint the instance.
     ignore_changes = [
       metadata["user-data"],
       boot_disk[0].initialize_params[0].image,
+      boot_disk[0].initialize_params[0].size,
+      boot_disk[0].initialize_params[0].type,
     ]
 
     precondition {

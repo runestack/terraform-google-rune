@@ -147,7 +147,7 @@ cloud-init runs **only on first boot**. Changing `var.rune_version` or
 any value rendered into `runefile.toml` after the instance exists will
 NOT take effect on the running instance. To prevent accidental data loss,
 the instance has
-`lifecycle { ignore_changes = [metadata["user-data"], boot image] }` in
+`lifecycle { ignore_changes = [metadata["user-data"], boot disk] }` in
 [`main.tf`](main.tf) — bumping `var.rune_version` (or a new upstream
 image) advances the desired state in code without triggering a
 destroy/recreate.
@@ -155,6 +155,20 @@ destroy/recreate.
 So a new version of this module, or a new `rune_version`, changes nothing
 on instances that already exist: they keep running the release they were
 created with until you upgrade them.
+
+A changed `image`, `boot_disk_size` or `boot_disk_type` only affects new
+instances too. To enlarge the disk of an instance that exists, with the size in
+GB:
+
+```bash
+gcloud compute disks resize $(terraform output -raw instance_name) \
+  --zone $(terraform output -raw zone) --size <size>
+```
+
+Ubuntu and Google's other public images use the new space without a restart. On
+an image of your own, grow the partition and the filesystem yourself, as
+[Google's docs](https://docs.cloud.google.com/compute/docs/disks/resize-persistent-disk)
+describe.
 
 ### Upgrade paths
 
@@ -186,9 +200,9 @@ Or start over with a new instance, as long as there is nothing on this one yet:
 created aren't in Terraform's state. They stay, and cost money until you delete
 them. The admin token file on your machine stays too, and is of no more use.
 
-Changing `name`, `zone`, `boot_disk_size` or `boot_disk_type`, or `environment`
-while `name` is empty, deletes the same data, because Terraform then replaces
-the instance. Before you apply, look for `must be replaced` in the plan.
+Changing `name` or `zone`, or `environment` while `name` is empty, deletes the
+same data, because Terraform then replaces the instance. Before you apply, look
+for `must be replaced` in the plan.
 
 ## Replace the admin token
 

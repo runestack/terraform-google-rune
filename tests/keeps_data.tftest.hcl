@@ -1,5 +1,5 @@
 # ignore_changes keeps Terraform from replacing an instance, and with it all data on
-# it, when only what the first boot runs has changed.
+# it, when the version, the image or the boot disk changes.
 #
 # A mocked provider never plans a replacement, so these compare the values that
 # would cause one. A comparison of the instance's id would always pass.
@@ -15,11 +15,13 @@ variables {
 run "first_apply" {
 }
 
-run "a_new_version_keeps_the_instance" {
+run "changed_variables_keep_the_instance" {
   command = plan
   variables {
-    rune_version = "v0.0.1-dev.154"
-    image        = "image-2"
+    rune_version   = "v0.0.1-dev.154"
+    image          = "image-2"
+    boot_disk_size = 99
+    boot_disk_type = "pd-ssd"
   }
   assert {
     condition     = strcontains(local.user_data, "v0.0.1-dev.154")
@@ -32,5 +34,13 @@ run "a_new_version_keeps_the_instance" {
   assert {
     condition     = google_compute_instance.this.boot_disk[0].initialize_params[0].image == "image-1"
     error_message = "A new image would replace the instance."
+  }
+  assert {
+    condition     = google_compute_instance.this.boot_disk[0].initialize_params[0].size == 40
+    error_message = "Another disk size would replace the instance."
+  }
+  assert {
+    condition     = google_compute_instance.this.boot_disk[0].initialize_params[0].type == "pd-balanced"
+    error_message = "Another disk type would replace the instance."
   }
 }
