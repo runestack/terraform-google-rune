@@ -46,8 +46,10 @@ resource "null_resource" "bootstrap" {
       condition     = var.bootstrap_ssh_private_key != ""
       error_message = "bootstrap = true requires bootstrap_ssh_private_key to be set."
     }
+    # Not local.public_ip: that is empty while the instance is stopped, also when
+    # the bootstrap was done long ago.
     precondition {
-      condition     = local.public_ip != ""
+      condition     = var.allocate_static_ip || var.assign_public_ip
       error_message = "bootstrap = true requires a reachable public IP. Set assign_public_ip = true (default) or allocate_static_ip = true."
     }
   }

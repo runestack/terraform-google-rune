@@ -60,6 +60,8 @@ the README's upgrade table describes.
   1 to 65535.
 - When the bootstrap step fails, it says where to look for the token and how to stop
   Terraform from repeating the step.
+- With `bootstrap = true` and no static address, a stopped instance no longer makes every plan
+  fail.
 - A changed `boot_disk_size` or `boot_disk_type` no longer replaces the instance, which
   deleted all data on it. It only affects new instances. The README says how to
   enlarge the disk of an existing one.
