@@ -186,6 +186,10 @@ Or start over with a new instance, as long as there is nothing on this one yet:
 created aren't in Terraform's state. They stay, and cost money until you delete
 them. The admin token file on your machine stays too, and is of no more use.
 
+Changing `name`, `zone`, `boot_disk_size` or `boot_disk_type`, or `environment`
+while `name` is empty, deletes the same data, because Terraform then replaces
+the instance. Before you apply, look for `must be replaced` in the plan.
+
 ## Replace the admin token
 
 Bootstrapping works once per instance: `rune admin bootstrap` refuses while an
