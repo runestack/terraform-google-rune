@@ -10,26 +10,6 @@ Breaking changes can land on any minor bump (`0.x.0`) until
 
 ## [Unreleased]
 
-### Fixed
-- Quotes, backslashes and line breaks in `docker_registries`, for example in a
-  password, no longer give a runefile that runed can't read.
-- `runed_environment` values reach runed unchanged. systemd used to drop
-  backslashes and surrounding quotes. Remove quotes you added for systemd:
-  they are now part of the value. Line breaks are refused.
-- `http_endpoint` names an address that answers. Without TLS, runed
-  serves the dashboard and the HTTP API on `127.0.0.1` only, so the output is
-  now `http://127.0.0.1:<http_port>`, for use through an SSH tunnel.
-- The README no longer says that `-replace` of the bootstrap step makes a new
-  admin token. runed refuses a second bootstrap, so that apply failed. It now
-  shows how to replace the token with the `rune` CLI.
-- `grpc_port`, `http_port` and `extra_inbound_tcp_ports` must be whole numbers from
-  1 to 65535.
-- When the bootstrap step fails, it says where to look for the token and how to stop
-  Terraform from repeating the step.
-- A changed `boot_disk_size` or `boot_disk_type` no longer replaces the instance, which
-  deleted all data on it. It only affects new instances. The README says how to
-  enlarge the disk of an existing one.
-
 ## [0.1.0] - 2026-12-23
 
 A minor version, because it breaks configurations that pin an older
@@ -61,6 +41,28 @@ existing instance: it ignores user data changes, so with the default
 `rune_version` a plan after updating the module shows nothing new for
 it. To upgrade one, run the release's `upgrade-server.sh` on it, as
 the README's upgrade table describes.
+
+### Fixed
+- Quotes, backslashes and line breaks in `docker_registries`, for example in a
+  password, no longer give a runefile that runed can't read.
+  Remove escapes you added for this, and quotes around the keys of `data`: the module
+  adds them itself now.
+- `runed_environment` values reach runed unchanged. systemd used to drop
+  backslashes and surrounding quotes. Remove quotes you added for systemd:
+  they are now part of the value. Line breaks are refused.
+- `http_endpoint` names an address that answers. Without TLS, runed
+  serves the dashboard and the HTTP API on `127.0.0.1` only, so the output is
+  now `http://127.0.0.1:<http_port>`, for use through an SSH tunnel.
+- The README no longer says that `-replace` of the bootstrap step makes a new
+  admin token. runed refuses a second bootstrap, so that apply failed. It now
+  shows how to replace the token with the `rune` CLI.
+- `grpc_port`, `http_port` and `extra_inbound_tcp_ports` must be whole numbers from
+  1 to 65535.
+- When the bootstrap step fails, it says where to look for the token and how to stop
+  Terraform from repeating the step.
+- A changed `boot_disk_size` or `boot_disk_type` no longer replaces the instance, which
+  deleted all data on it. It only affects new instances. The README says how to
+  enlarge the disk of an existing one.
 
 ## [0.0.2] - 2026-07-03
 
