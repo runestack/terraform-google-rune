@@ -90,6 +90,18 @@ rune login dev \
   --token-file ./rune-admin.token
 ```
 
+## Dashboard
+
+Without TLS, which this module has no option for yet, runed serves the dashboard and
+the HTTP API on the instance's own `127.0.0.1` only. To open them from your
+machine, start an SSH tunnel:
+
+```bash
+ssh -N -L 7861:127.0.0.1:7861 rune@$(terraform output -raw public_ip)
+```
+
+Then go to the `http_endpoint` output, `http://127.0.0.1:7861`.
+
 ## Networking
 
 By default the module places the instance in the project's **`default`**
@@ -268,7 +280,7 @@ MIT — see [LICENSE](./LICENSE).
 |------|-------------|
 | <a name="output_bootstrap_token_path"></a> [bootstrap\_token\_path](#output\_bootstrap\_token\_path) | Local path where the admin bootstrap token was written. Empty when bootstrap = false. |
 | <a name="output_grpc_endpoint"></a> [grpc\_endpoint](#output\_grpc\_endpoint) | Address to point the rune CLI `--server` flag at. |
-| <a name="output_http_endpoint"></a> [http\_endpoint](#output\_http\_endpoint) | rune HTTP API base URL. |
+| <a name="output_http_endpoint"></a> [http\_endpoint](#output\_http\_endpoint) | URL of the dashboard and the HTTP API. runed serves them on the instance's own 127.0.0.1 only: open an SSH tunnel first (see Dashboard in the README). |
 | <a name="output_instance_id"></a> [instance\_id](#output\_instance\_id) | GCE instance ID. |
 | <a name="output_instance_name"></a> [instance\_name](#output\_instance\_name) | Instance name (var.name when set, otherwise 'rune-<environment>'). |
 | <a name="output_network_tag"></a> [network\_tag](#output\_network\_tag) | Network tag applied to the instance and targeted by the firewall rules. |
