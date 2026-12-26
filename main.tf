@@ -80,7 +80,8 @@ locals {
 
   effective_docker_registries = concat(var.docker_registries, local.ar_auto_entry)
 
-  runefile = templatefile("${path.module}/templates/runefile.toml.tftpl", {
+  # jsonencode leaves the DEL character as it is, and TOML allows it only escaped.
+  runefile = replace(templatefile("${path.module}/templates/runefile.toml.tftpl", {
     grpc_address      = ":${var.grpc_port}"
     http_address      = ":${var.http_port}"
     cluster_cidr      = var.cluster_cidr
@@ -90,7 +91,7 @@ locals {
     metrics_addr      = var.metrics_addr
     acme_email        = var.acme_email
     docker_registries = local.effective_docker_registries
-  })
+  }), "\u007f", "\\u007f")
 
   # Service account resolution.
   create_sa = var.service_account_email == "" && var.create_service_account
