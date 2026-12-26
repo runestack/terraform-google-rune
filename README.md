@@ -156,6 +156,10 @@ So a new version of this module, or a new `rune_version`, changes nothing
 on instances that already exist: they keep running the release they were
 created with until you upgrade them.
 
+But the firewall rules follow a changed `grpc_port`, `http_port` or `node_role` at once, while
+`runed` keeps its runefile. So first make the same change in `/etc/rune/runefile.toml`
+on the instance, and run `sudo systemctl restart runed`.
+
 A changed `image`, `boot_disk_size` or `boot_disk_type` only affects new
 instances too. To enlarge the disk of an instance that exists, with the size in
 GB. The disk has the instance's name:
